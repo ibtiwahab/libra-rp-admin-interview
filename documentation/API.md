@@ -5,7 +5,7 @@ Base path: `/api` (served by Express on `:5000`, proxied by Next.js on the publi
 * All responses are JSON and `Cache-Control: no-store`. Errors: `{ "error": { "code", "message", "details?" } }`.
 * State-changing requests need the `X-CSRF-Token` header equal to the `libra_csrf` cookie (obtain via `GET /auth/csrf`).
 * Exam requests after start must include `X-Exam-Instance: <page-instance id>`.
-* Auth: **S** = staff (Head Admin or Support Curator), **H** = Head Admin only, **C** = candidate, **–** = public.
+* Auth: **S** = staff (Head Admin, Chief Support Curator or Support Curator), **H** = Head Admin only, **M** = curator managers (Head Admin or Chief Support Curator), **C** = candidate, **–** = public.
 
 ## Authentication
 
@@ -97,11 +97,13 @@ Base path: `/api` (served by Express on `:5000`, proxied by Next.js on the publi
 | GET | `/exports/attempts` | CSV (same filters as `/attempts`) |
 | GET | `/exports/attempts/:id/pdf` | Branded PDF report |
 
-## Support Curators (H)
+## Support Curators (M)
+
+Head Admins manage Support Curators and Chief Support Curators; Chief Support Curators manage Support Curators only (other accounts return 404).
 
 | Method | Path | Description |
 |---|---|---|
-| GET/POST | `/curators` | List (`?search&includeRemoved`) / create (generated or chosen password) |
+| GET/POST | `/curators` | List (`?search&includeRemoved`) / create (generated or chosen password; optional `role`: `SUPPORT_CURATOR` default, or `CHIEF_SUPPORT_CURATOR` for Head Admins only) |
 | GET/PATCH/DELETE | `/curators/:id` | Profile with recent actions & evaluations / update (`status`, details — never `role`) / remove (soft) |
 | POST | `/curators/:id/reset-password` | Generate a new temporary password |
 

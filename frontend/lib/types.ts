@@ -1,4 +1,4 @@
-export type AdminRole = 'HEAD_ADMIN' | 'SUPPORT_CURATOR';
+export type AdminRole = 'HEAD_ADMIN' | 'CHIEF_SUPPORT_CURATOR' | 'SUPPORT_CURATOR';
 export type QuestionType = 'SHORT_TEXT' | 'LONG_TEXT' | 'MULTIPLE_CHOICE' | 'SCENARIO' | 'TRUE_FALSE';
 export type Difficulty = 'EASY' | 'MEDIUM' | 'HARD' | 'EXPERT';
 export type AttemptStatus = 'IN_PROGRESS' | 'COMPLETED' | 'DISQUALIFIED' | 'EXPIRED';

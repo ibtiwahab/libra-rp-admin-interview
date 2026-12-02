@@ -48,7 +48,7 @@ export function AdminLogin() {
         <div className="mb-6 flex flex-col items-center text-center">
           <LibraMark className="h-11 w-11" />
           <h1 className="mt-4 text-[22px] font-semibold text-fg">Libra RP Admin Panel</h1>
-          <p className="mt-1 text-[13.5px] text-fg-3">For Head Admins and Support Curators.</p>
+          <p className="mt-1 text-[13.5px] text-fg-3">For Head Admins and curators.</p>
         </div>
 
         <div className="panel rounded-[12px] p-6">

@@ -60,7 +60,7 @@ export class Client {
 
 export const HEAD = { username: 'director', password: 'Head-Admin-Passw0rd!' };
 
-export async function createAdmin(username = HEAD.username, password = HEAD.password, role: 'HEAD_ADMIN' | 'SUPPORT_CURATOR' = 'HEAD_ADMIN') {
+export async function createAdmin(username = HEAD.username, password = HEAD.password, role: 'HEAD_ADMIN' | 'CHIEF_SUPPORT_CURATOR' | 'SUPPORT_CURATOR' = 'HEAD_ADMIN') {
   return User.create({ username, fullName: `${username} Name`, role, status: 'ACTIVE', passwordHash: await hashPassword(password) });
 }
 

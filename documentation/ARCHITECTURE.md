@@ -32,7 +32,7 @@
 
 | Collection | Purpose | Key constraints |
 |---|---|---|
-| `users` | Head Admins & Support Curators (Argon2id hash, encrypted TOTP secret, lockout counters, soft-removal) | unique `username` |
+| `users` | Head Admins, Chief Support Curators & Support Curators (Argon2id hash, encrypted TOTP secret, lockout counters, soft-removal) | unique `username` |
 | `candidates` | Candidate accounts (`LIBRA-ADMIN-0001`), created/issued-by references | unique `candidateCode`, unique `sequence` |
 | `counters` | Atomic sequences (candidate numbering) | — |
 | `categories` | Configurable question categories | unique `slug` |

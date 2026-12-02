@@ -1,5 +1,16 @@
-export const ADMIN_ROLES = ['HEAD_ADMIN', 'SUPPORT_CURATOR'] as const;
+export const ADMIN_ROLES = ['HEAD_ADMIN', 'CHIEF_SUPPORT_CURATOR', 'SUPPORT_CURATOR'] as const;
 export type AdminRole = (typeof ADMIN_ROLES)[number];
+
+/** Curator roles that can be created and managed through the curator API. */
+export const CURATOR_ROLES = ['SUPPORT_CURATOR', 'CHIEF_SUPPORT_CURATOR'] as const;
+export type CuratorRole = (typeof CURATOR_ROLES)[number];
+
+/** Which curator roles each administrative role may create and manage. */
+export const MANAGEABLE_CURATOR_ROLES: Record<AdminRole, readonly CuratorRole[]> = {
+  HEAD_ADMIN: ['SUPPORT_CURATOR', 'CHIEF_SUPPORT_CURATOR'],
+  CHIEF_SUPPORT_CURATOR: ['SUPPORT_CURATOR'],
+  SUPPORT_CURATOR: [],
+};
 
 export const ADMIN_STATUSES = ['ACTIVE', 'DISABLED', 'REMOVED'] as const;
 export type AdminStatus = (typeof ADMIN_STATUSES)[number];

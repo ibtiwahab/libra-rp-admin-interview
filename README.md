@@ -92,7 +92,7 @@ The compose stack runs MongoDB 7 as a single-node replica set (auto-initiated), 
 * Diagonal forensic **watermark** (username, candidate ID, attempt reference, live UTC timestamp), copy/paste/context-menu/print blocking (logged as warnings, not as primary controls).
 * Completion, *Interview terminated*, *Interview access revoked* and *Session expired* screens.
 
-### Staff (Head Admin + Support Curator)
+### Staff (Head Admin + Chief Support Curator + Support Curator)
 * **Dashboard** — KPIs, completion trends, outcome distribution, score histogram, hardest questions, category performance, response timing, disqualification trend, live activity feed — all from real data.
 * **Candidates** — searchable/filterable list, full profile (identity, assignments, attempt summary, security evidence, lifecycle timeline, sign-in history, evaluation notes), assign/cancel interviews, replace credentials, disable/archive (history is never deleted).
 * **Question bank** — create/edit (versioned)/duplicate/delete (soft), 5 question types, configurable categories, difficulty, 30 s – 5 min timer, max score, rubric/answer key, candidate-view preview, drag-and-drop reordering.
@@ -103,8 +103,8 @@ The compose stack runs MongoDB 7 as a single-node replica set (auto-initiated), 
 * **Activity logs** — security events (browser-reported vs server-confirmed vs heartbeat vs administrative) and the immutable administrative audit trail.
 * **Account** — profile, password change, **TOTP two-step verification**.
 
-### Head Admin only
-* **Support Curator management** — create (generated or chosen password), disable, reactivate, reset password, remove (soft: access revoked instantly, evaluations and audit history preserved). Enforced by backend middleware; curators cannot see or call it, and no API can change a role.
+### Curator management
+* **Support Curator management** (Head Admin and Chief Support Curator) — Head Admins create Support Curators and Chief Support Curators; Chief Support Curators create and manage Support Curators only. Create (generated or chosen password), disable, reactivate, reset password, remove (soft: access revoked instantly, evaluations and audit history preserved). Enforced by backend middleware; Support Curators cannot see or call it, and no API can change an existing account's role.
 
 ---
 

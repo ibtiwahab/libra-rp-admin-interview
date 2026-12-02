@@ -4,7 +4,8 @@ import { Attempt, AuditLog, Evaluation, User } from '../models';
 import { hashPassword, passwordPolicyError } from '../security/password';
 import { revokeAllSessions } from '../security/sessions';
 import { generatePassword } from '../utils/crypto';
-import { badRequest, conflict, notFound } from '../utils/errors';
+import { MANAGEABLE_CURATOR_ROLES, type AdminRole } from '../config/constants';
+import { badRequest, conflict, forbidden, notFound } from '../utils/errors';
 import { escapeRegex, paged } from '../utils/pagination';
 import type { createCuratorSchema, listCuratorsSchema, updateCuratorSchema } from '../validators/admin';
 import { audit } from './logService';
@@ -12,8 +13,14 @@ import { audit } from './logService';
 type CreateInput = z.infer<typeof createCuratorSchema>;
 type UpdateInput = z.infer<typeof updateCuratorSchema>;
 
-/** Every query is pinned to SUPPORT_CURATOR so Head Admin accounts can never be targeted here. */
-const CURATOR = { role: 'SUPPORT_CURATOR' } as const;
+/**
+ * Every query is pinned to the curator roles the caller may manage, so Head Admin accounts can never
+ * be targeted here, and a Chief Support Curator can only reach Support Curators (never other Chiefs
+ * or their own account).
+ */
+function scope(req: Request) {
+  return { role: { $in: [...MANAGEABLE_CURATOR_ROLES[req.admin!.user.role as AdminRole]] } };
+}
 
 function curatorDto(u: any, stats?: { evaluated: number }) {
   return {
@@ -41,8 +48,8 @@ async function evaluationCounts(ids: unknown[]) {
   return new Map(rows.map((r) => [String(r._id), r.attempts.length]));
 }
 
-export async function listCurators(input: z.infer<typeof listCuratorsSchema>) {
-  const filter: Record<string, unknown> = { ...CURATOR };
+export async function listCurators(req: Request, input: z.infer<typeof listCuratorsSchema>) {
+  const filter: Record<string, unknown> = { ...scope(req) };
   if (input.includeRemoved !== 'true') filter.status = { $ne: 'REMOVED' };
   if (input.search) {
     const rx = new RegExp(escapeRegex(input.search), 'i');
@@ -56,8 +63,8 @@ export async function listCurators(input: z.infer<typeof listCuratorsSchema>) {
   return paged(items.map((u) => curatorDto(u, { evaluated: counts.get(String(u._id)) ?? 0 })), total, input);
 }
 
-export async function getCurator(id: string) {
-  const u = await User.findOne({ _id: id, ...CURATOR }).populate('createdBy', 'fullName').lean();
+export async function getCurator(req: Request, id: string) {
+  const u = await User.findOne({ _id: id, ...scope(req) }).populate('createdBy', 'fullName').lean();
   if (!u) throw notFound('Support Curator not found');
   const [counts, recentActions, recentEvaluations] = await Promise.all([
     evaluationCounts([u._id]),
@@ -80,6 +87,9 @@ export async function getCurator(id: string) {
 }
 
 export async function createCurator(req: Request, input: CreateInput) {
+  if (!MANAGEABLE_CURATOR_ROLES[req.admin!.user.role as AdminRole].includes(input.role)) {
+    throw forbidden('You cannot create accounts with that role', 'ROLE_FORBIDDEN');
+  }
   if (await User.exists({ username: input.username })) throw conflict('That username is already taken', 'USERNAME_TAKEN');
   let password: string;
   let generated = false;
@@ -96,24 +106,24 @@ export async function createCurator(req: Request, input: CreateInput) {
     fullName: input.fullName,
     discordUsername: input.discordUsername,
     email: input.email,
-    role: 'SUPPORT_CURATOR',
+    role: input.role,
     status: input.status,
     passwordHash: await hashPassword(password),
     mustChangePassword: generated,
     createdBy: req.admin!.user._id,
   });
-  await audit(req, { action: 'CURATOR_CREATED', targetType: 'User', targetId: u._id, targetLabel: `${u.fullName} (@${u.username})`, details: { status: u.status } });
+  await audit(req, { action: 'CURATOR_CREATED', targetType: 'User', targetId: u._id, targetLabel: `${u.fullName} (@${u.username})`, details: { status: u.status, role: u.role } });
   return { curator: curatorDto(u.toObject()), credentials: generated ? { username: u.username, password } : null };
 }
 
 export async function updateCurator(req: Request, id: string, input: UpdateInput) {
-  const u = await User.findOne({ _id: id, ...CURATOR });
+  const u = await User.findOne({ _id: id, ...scope(req) });
   if (!u) throw notFound('Support Curator not found');
   if (u.status === 'REMOVED') throw badRequest('Removed curators cannot be modified', 'CURATOR_REMOVED');
 
   const set: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(input)) if (v !== undefined) set[k] = v;
-  await User.updateOne({ _id: u._id, ...CURATOR }, { $set: set });
+  await User.updateOne({ _id: u._id, ...scope(req) }, { $set: set });
 
   if (input.status && input.status !== u.status) {
     if (input.status === 'DISABLED') await revokeAllSessions('ADMIN', u._id, 'ACCOUNT_DISABLED');
@@ -121,7 +131,7 @@ export async function updateCurator(req: Request, id: string, input: UpdateInput
   }
   const other = Object.keys(input).filter((k) => k !== 'status');
   if (other.length) await audit(req, { action: 'CURATOR_UPDATED', targetType: 'User', targetId: u._id, targetLabel: `${u.fullName} (@${u.username})`, details: { fields: other } });
-  return getCurator(id);
+  return getCurator(req, id);
 }
 
 /**
@@ -129,20 +139,20 @@ export async function updateCurator(req: Request, id: string, input: UpdateInput
  * that evaluations, audit entries and other historical references stay intact.
  */
 export async function removeCurator(req: Request, id: string) {
-  const u = await User.findOne({ _id: id, ...CURATOR });
+  const u = await User.findOne({ _id: id, ...scope(req) });
   if (!u) throw notFound('Support Curator not found');
   if (u.status === 'REMOVED') return;
-  await User.updateOne({ _id: u._id, ...CURATOR }, { $set: { status: 'REMOVED', removedAt: new Date(), removedBy: req.admin!.user._id, 'mfa.enabled': false, 'mfa.secretEnc': null } });
+  await User.updateOne({ _id: u._id, ...scope(req) }, { $set: { status: 'REMOVED', removedAt: new Date(), removedBy: req.admin!.user._id, 'mfa.enabled': false, 'mfa.secretEnc': null } });
   const revoked = await revokeAllSessions('ADMIN', u._id, 'CURATOR_REMOVED');
   await audit(req, { action: 'CURATOR_REMOVED', targetType: 'User', targetId: u._id, targetLabel: `${u.fullName} (@${u.username})`, details: { sessionsRevoked: revoked } });
 }
 
 export async function resetCuratorPassword(req: Request, id: string) {
-  const u = await User.findOne({ _id: id, ...CURATOR });
+  const u = await User.findOne({ _id: id, ...scope(req) });
   if (!u) throw notFound('Support Curator not found');
   if (u.status === 'REMOVED') throw badRequest('Removed curators cannot be modified', 'CURATOR_REMOVED');
   const password = generatePassword();
-  await User.updateOne({ _id: u._id, ...CURATOR }, { $set: { passwordHash: await hashPassword(password), mustChangePassword: true, failedLoginAttempts: 0, lockUntil: null, passwordChangedAt: new Date() } });
+  await User.updateOne({ _id: u._id, ...scope(req) }, { $set: { passwordHash: await hashPassword(password), mustChangePassword: true, failedLoginAttempts: 0, lockUntil: null, passwordChangedAt: new Date() } });
   await revokeAllSessions('ADMIN', u._id, 'PASSWORD_RESET');
   await audit(req, { action: 'CURATOR_PASSWORD_RESET', targetType: 'User', targetId: u._id, targetLabel: `${u.fullName} (@${u.username})` });
   return { username: u.username, password };

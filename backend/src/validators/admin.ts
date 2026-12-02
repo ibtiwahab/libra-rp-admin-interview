@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AUDIT_ACTIONS, SECURITY_EVENT_SEVERITIES, SECURITY_EVENT_SOURCES, SECURITY_EVENT_TYPES } from '../config/constants';
+import { AUDIT_ACTIONS, CURATOR_ROLES, SECURITY_EVENT_SEVERITIES, SECURITY_EVENT_SOURCES, SECURITY_EVENT_TYPES } from '../config/constants';
 import { paginationSchema } from '../utils/pagination';
 import { dateLike, objectId, text } from './common';
 
@@ -23,6 +23,8 @@ export const createCuratorSchema = z
     password: z.string().min(12).max(128).optional(),
     generatePassword: z.boolean().default(true),
     status: z.enum(['ACTIVE', 'DISABLED']).default('ACTIVE'),
+    /** Which curator role to create. Whether the caller may create it is checked in curatorService. */
+    role: z.enum(CURATOR_ROLES).default('SUPPORT_CURATOR'),
   })
   .strict();
 

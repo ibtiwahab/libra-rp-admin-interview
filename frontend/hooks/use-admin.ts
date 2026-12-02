@@ -20,6 +20,12 @@ export function useIsHeadAdmin() {
   return data?.user.role === 'HEAD_ADMIN';
 }
 
+/** Head Admins and Chief Support Curators can manage curator accounts (the server narrows what each may touch). */
+export function useCanManageCurators() {
+  const { data } = useMe();
+  return data?.user.role === 'HEAD_ADMIN' || data?.user.role === 'CHIEF_SUPPORT_CURATOR';
+}
+
 export function useOverview(refetchInterval: number | false = 20_000) {
   return useQuery({ queryKey: qk.overview, queryFn: adminApi.overview, refetchInterval });
 }

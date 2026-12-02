@@ -16,17 +16,17 @@ import { Badge, EmptyState, KV, Pagination, Spinner, StatusBadge, TD, TH, THead,
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/input';
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger, Switch } from '@/components/ui/primitives';
-import { useIsHeadAdmin, useMe } from '@/hooks/use-admin';
+import { useCanManageCurators, useIsHeadAdmin, useMe } from '@/hooks/use-admin';
 import { useDebounced } from '@/hooks/use-debounce';
 import { errorMessage } from '@/lib/api';
 import type { Credentials, Curator } from '@/lib/types';
-import { fmtDate, fmtDateTime, fromNow, humanize, initials } from '@/lib/utils';
+import { cn, fmtDate, fmtDateTime, fromNow, humanize, initials } from '@/lib/utils';
 import { adminApi, qk } from '@/services/admin';
 
 function Restricted() {
   return (
     <div className="panel rounded-[16px]">
-      <EmptyState icon={<Lock />} title="Head Admin access only" description="Support Curator management is restricted to Head Admins. This restriction is enforced by the server for every request." />
+      <EmptyState icon={<Lock />} title="Restricted" description="Curator management is restricted to Head Admins and Chief Support Curators. This restriction is enforced by the server for every request." />
     </div>
   );
 }
@@ -44,6 +44,7 @@ const createSchema = z
     generatePassword: z.boolean(),
     password: z.string(),
     active: z.boolean(),
+    role: z.enum(['SUPPORT_CURATOR', 'CHIEF_SUPPORT_CURATOR']),
   })
   .superRefine((v, ctx) => {
     if (!v.generatePassword) {
@@ -56,6 +57,7 @@ type CreateForm = z.infer<typeof createSchema>;
 
 export function CuratorsPage() {
   const isHead = useIsHeadAdmin();
+  const canManage = useCanManageCurators();
   const { data: me } = useMe();
   const router = useRouter();
   const qc = useQueryClient();
@@ -69,11 +71,11 @@ export function CuratorsPage() {
   useEffect(() => setPage(1), [debounced, includeRemoved]);
 
   const query = { page, limit: 20, search: debounced || undefined, includeRemoved: includeRemoved ? 'true' : undefined };
-  const list = useQuery({ queryKey: qk.curators(query), queryFn: () => adminApi.curators(query), placeholderData: keepPreviousData, enabled: isHead });
+  const list = useQuery({ queryKey: qk.curators(query), queryFn: () => adminApi.curators(query), placeholderData: keepPreviousData, enabled: canManage });
 
-  const { register, handleSubmit, control, reset, watch, formState } = useForm<CreateForm>({ resolver: zodResolver(createSchema), defaultValues: { generatePassword: true, active: true, password: '', discordUsername: '', email: '' } });
+  const { register, handleSubmit, control, reset, watch, formState } = useForm<CreateForm>({ resolver: zodResolver(createSchema), defaultValues: { generatePassword: true, active: true, password: '', discordUsername: '', email: '', role: 'SUPPORT_CURATOR' } });
   useEffect(() => {
-    if (createOpen) reset({ fullName: '', username: '', discordUsername: '', email: '', generatePassword: true, password: '', active: true });
+    if (createOpen) reset({ fullName: '', username: '', discordUsername: '', email: '', generatePassword: true, password: '', active: true, role: 'SUPPORT_CURATOR' });
   }, [createOpen, reset]);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['curators'] });
@@ -87,11 +89,13 @@ export function CuratorsPage() {
         generatePassword: v.generatePassword,
         ...(v.generatePassword ? {} : { password: v.password }),
         status: v.active ? 'ACTIVE' : 'DISABLED',
+        // Only Head Admins choose a role; the server rejects anything but Support Curator from a Chief.
+        ...(isHead ? { role: v.role } : {}),
       }),
     onSuccess: (r, v) => {
       refresh();
       setCreateOpen(false);
-      toast.success(`Support Curator @${r.curator.username} created`);
+      toast.success(`${humanize(r.curator.role)} @${r.curator.username} created`);
       if (r.credentials) setCreds({ c: r.credentials, name: v.fullName });
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -111,16 +115,16 @@ export function CuratorsPage() {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
-  if (me && !isHead) return <Restricted />;
+  if (me && !canManage) return <Restricted />;
   const data = list.data;
   const gen = watch('generatePassword');
 
   return (
     <>
       <PageHeader
-        eyebrow="Management · Head Admin"
+        eyebrow={isHead ? 'Management · Head Admin' : 'Management · Chief Support Curator'}
         title="Support Curator Management"
-        description="Create and govern Support Curator accounts. Curators manage recruitment but can never manage administrative accounts. Removal revokes access instantly while preserving every evaluation and audit record."
+        description={`Create and govern ${isHead ? 'Support Curator and Chief Support Curator' : 'Support Curator'} accounts. Chief Support Curators can manage Support Curators; Support Curators manage recruitment only. Removal revokes access instantly while preserving every evaluation and audit record.`}
         actions={
           <Button variant="primary" onClick={() => setCreateOpen(true)}>
             <UserPlus className="h-4 w-4" /> Add Support Curator
@@ -139,6 +143,7 @@ export function CuratorsPage() {
             <tr>
               <TH>Name</TH>
               <TH>Username</TH>
+              <TH>Role</TH>
               <TH>Status</TH>
               <TH>MFA</TH>
               <TH>Created</TH>
@@ -149,10 +154,10 @@ export function CuratorsPage() {
           </THead>
           <tbody>
             {list.isLoading ? (
-              <TableSkeleton cols={8} rows={4} />
+              <TableSkeleton cols={9} rows={4} />
             ) : !data?.items.length ? (
               <tr>
-                <td colSpan={8}>
+                <td colSpan={9}>
                   <EmptyState icon={<UserCog />} title="No Support Curators" description="Add curators to share interview creation, monitoring and evaluation duties." action={<Button variant="primary" onClick={() => setCreateOpen(true)}><UserPlus className="h-4 w-4" /> Add Support Curator</Button>} />
                 </td>
               </tr>
@@ -169,6 +174,7 @@ export function CuratorsPage() {
                     </div>
                   </TD>
                   <TD className="font-mono text-[12px] text-fg-2">@{c.username}</TD>
+                  <TD>{c.role === 'CHIEF_SUPPORT_CURATOR' ? <Badge tone="gold">Chief</Badge> : <Badge tone="muted">Support</Badge>}</TD>
                   <TD>
                     <StatusBadge status={c.status} />
                   </TD>
@@ -204,7 +210,7 @@ export function CuratorsPage() {
                               </DropdownItem>
                               <DropdownSeparator />
                               <DropdownItem icon={<UserMinus />} danger onSelect={() => setConfirm({ kind: 'remove', c })}>
-                                Remove Support Curator
+                                Remove {humanize(c.role)}
                               </DropdownItem>
                             </>
                           )}
@@ -224,7 +230,7 @@ export function CuratorsPage() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         title="Add Support Curator"
-        description="Support Curators can manage candidates, questions, interviews and evaluations. They cannot manage administrative accounts."
+        description="Support Curators can manage candidates, questions, interviews and evaluations. Chief Support Curators can also create and manage Support Curator accounts."
         icon={<UserPlus />}
         size="lg"
         footer={
@@ -233,7 +239,7 @@ export function CuratorsPage() {
               Cancel
             </Button>
             <Button variant="primary" className="uppercase" loading={create.isPending} onClick={handleSubmit((v) => create.mutate(v))}>
-              Create Support Curator
+              Create account
             </Button>
           </>
         }
@@ -251,6 +257,32 @@ export function CuratorsPage() {
           <Field label="Email" hint="Optional" error={formState.errors.email?.message}>
             <Input {...register('email')} type="email" placeholder="alex@example.com" />
           </Field>
+          {isHead && (
+            <Field label="Role" className="sm:col-span-2" hint="Chief Support Curators can also create and manage Support Curator accounts.">
+              <Controller
+                name="role"
+                control={control}
+                render={({ field }) => (
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['SUPPORT_CURATOR', 'CHIEF_SUPPORT_CURATOR'] as const).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => field.onChange(r)}
+                        aria-pressed={field.value === r}
+                        className={cn(
+                          'rounded-[10px] border px-3 py-2.5 text-left text-[13px] font-semibold transition',
+                          field.value === r ? 'border-gold/50 bg-gold/10 text-fg' : 'border-line text-fg-3 hover:border-white/20',
+                        )}
+                      >
+                        {humanize(r)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              />
+            </Field>
+          )}
           <div className="sm:col-span-2 rounded-[12px] border border-line bg-black/20 p-4">
             <div className="flex items-center justify-between">
               <div>
@@ -278,7 +310,7 @@ export function CuratorsPage() {
       <ConfirmDialog
         open={confirm?.kind === 'remove'}
         onOpenChange={(o) => !o && setConfirm(null)}
-        title="Remove Support Curator"
+        title={`Remove ${confirm ? humanize(confirm.c.role) : 'curator'}`}
         description={`@${confirm?.c.username} loses administrative access immediately and all sessions are revoked. Their evaluations, actions and audit records are preserved.`}
         confirmLabel="Remove"
         loading={action.isPending}
@@ -294,16 +326,16 @@ export function CuratorsPage() {
         loading={action.isPending}
         onConfirm={() => confirm && action.mutate({ kind: 'reset', c: confirm.c })}
       />
-      <CredentialsDialog credentials={creds?.c ?? null} subject={creds?.name} title="Support Curator credentials" onClose={() => setCreds(null)} />
+      <CredentialsDialog credentials={creds?.c ?? null} subject={creds?.name} title="Curator credentials" onClose={() => setCreds(null)} />
     </>
   );
 }
 
 export function CuratorProfile({ id }: { id: string }) {
-  const isHead = useIsHeadAdmin();
+  const canManage = useCanManageCurators();
   const { data: me } = useMe();
-  const { data: c, isLoading } = useQuery({ queryKey: qk.curator(id), queryFn: () => adminApi.curator(id), enabled: isHead });
-  if (me && !isHead) return <Restricted />;
+  const { data: c, isLoading } = useQuery({ queryKey: qk.curator(id), queryFn: () => adminApi.curator(id), enabled: canManage });
+  if (me && !canManage) return <Restricted />;
   if (isLoading || !c) return <div className="grid h-[60vh] place-items-center"><Spinner /></div>;
   return (
     <>

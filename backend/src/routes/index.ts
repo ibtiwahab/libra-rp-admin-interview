@@ -3,7 +3,7 @@ import * as admin from '../controllers/adminController';
 import * as auth from '../controllers/authController';
 import * as exam from '../controllers/examController';
 import { monitorStream } from '../controllers/monitorStream';
-import { requireCandidate, requireHeadAdmin, requireStaff } from '../middleware/auth';
+import { requireCandidate, requireCuratorManager, requireStaff } from '../middleware/auth';
 import { examReadLimiter, examWriteLimiter, exportLimiter, loginLimiter, mfaLimiter } from '../middleware/rateLimit';
 import { csrfProtection } from '../security/csrf';
 import { badRequest } from '../utils/errors';
@@ -126,9 +126,9 @@ export function apiRouter(): Router {
   staff.get('/exports/attempts', exportLimiter, admin.exportCsv);
   staff.get('/exports/attempts/:id/pdf', exportLimiter, admin.exportPdf);
 
-  // ── Head Admin only ──
+  // ── Curator management (Head Admin + Chief Support Curator) ──
   const head = Router();
-  head.use(requireHeadAdmin);
+  head.use(requireCuratorManager);
   head.get('/', admin.listCurators);
   head.post('/', admin.createCurator);
   head.get('/:id', admin.getCurator);

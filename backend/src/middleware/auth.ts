@@ -59,10 +59,12 @@ export function requireAdmin(...roles: AdminRole[]) {
   };
 }
 
-/** Both administrative roles. */
-export const requireStaff = requireAdmin('HEAD_ADMIN', 'SUPPORT_CURATOR');
-/** Head Admin only — Support Curator management. */
+/** Every administrative role. */
+export const requireStaff = requireAdmin('HEAD_ADMIN', 'CHIEF_SUPPORT_CURATOR', 'SUPPORT_CURATOR');
+/** Head Admin only. */
 export const requireHeadAdmin = requireAdmin('HEAD_ADMIN');
+/** Curator account management — Head Admins and Chief Support Curators (scope is narrowed in curatorService). */
+export const requireCuratorManager = requireAdmin('HEAD_ADMIN', 'CHIEF_SUPPORT_CURATOR');
 
 export async function loadCandidate(req: Request): Promise<CandidateContext | null> {
   const session = await findSessionByToken(req.cookies?.[COOKIE_NAMES.CANDIDATE], 'CANDIDATE');

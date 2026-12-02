@@ -15,10 +15,10 @@ import {
 
 useDatabase();
 
-async function withCurator(head: Client) {
-  const r = await head.post('/api/curators', { fullName: 'Alex Curator', username: 'alex', generatePassword: true });
+async function withCurator(head: Client, username = 'alex', role?: 'SUPPORT_CURATOR' | 'CHIEF_SUPPORT_CURATOR') {
+  const r = await head.post('/api/curators', { fullName: 'Alex Curator', username, generatePassword: true, ...(role ? { role } : {}) });
   expect(r.status).toBe(201);
-  const curator = await adminClient('alex', r.body.credentials.password);
+  const curator = await adminClient(username, r.body.credentials.password);
   // Generated passwords are temporary: nothing works until the curator changes it.
   const blocked = await curator.get('/api/candidates');
   expect(blocked.status).toBe(403);
@@ -57,6 +57,38 @@ describe('roles and permissions', () => {
     const headUser = await User.findOne({ role: 'HEAD_ADMIN' }).lean();
     expect((await head.patch(`/api/curators/${headUser!._id}`, { status: 'DISABLED' })).status).toBe(404);
     expect((await User.findById(id).lean())!.role).toBe('SUPPORT_CURATOR');
+  });
+
+  it('Chief Support Curators can create and manage Support Curators only', async () => {
+    const head = await headAdmin();
+    const { curator: chief, id: chiefId } = await withCurator(head, 'chief', 'CHIEF_SUPPORT_CURATOR');
+    expect((await User.findById(chiefId).lean())!.role).toBe('CHIEF_SUPPORT_CURATOR');
+
+    // a Chief creates and manages Support Curators
+    const { curator, id } = await withCurator(chief, 'sam');
+    expect((await User.findById(id).lean())!.role).toBe('SUPPORT_CURATOR');
+    expect((await chief.get('/api/curators')).body.items.map((c: { id: string }) => c.id)).toEqual([id]);
+    expect((await chief.get(`/api/curators/${id}`)).status).toBe(200);
+    expect((await curator.get('/api/curators')).status).toBe(403); // Support Curators still manage no one
+    expect((await chief.patch(`/api/curators/${id}`, { status: 'DISABLED' })).status).toBe(200);
+    expect((await chief.patch(`/api/curators/${id}`, { status: 'ACTIVE' })).status).toBe(200);
+    expect((await chief.post(`/api/curators/${id}/reset-password`)).status).toBe(200);
+
+    // ...but cannot create other Chiefs or reach Chief / Head Admin accounts, including their own
+    const denied = await chief.post('/api/curators', { fullName: 'Other Chief', username: 'chief2', role: 'CHIEF_SUPPORT_CURATOR' });
+    expect(denied.status).toBe(403);
+    expect(await User.exists({ username: 'chief2' })).toBeNull();
+    expect((await chief.post('/api/curators', { fullName: 'Boss', username: 'boss', role: 'HEAD_ADMIN' })).status).toBe(400);
+    expect((await chief.get(`/api/curators/${chiefId}`)).status).toBe(404);
+    expect((await chief.patch(`/api/curators/${chiefId}`, { status: 'DISABLED' })).status).toBe(404);
+    const headUser = await User.findOne({ role: 'HEAD_ADMIN' }).lean();
+    expect((await chief.delete(`/api/curators/${headUser!._id}`)).status).toBe(404);
+
+    // Head Admin sees both curator roles
+    expect((await head.get('/api/curators')).body.items).toHaveLength(2);
+
+    // Chiefs keep normal staff access
+    expect((await chief.get('/api/candidates')).status).toBe(200);
   });
 
   it('both administrative roles can manage questions, interviews and candidates', async () => {

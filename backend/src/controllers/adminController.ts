@@ -111,8 +111,8 @@ export const saveEvaluation = async (req: Request, res: Response) =>
   res.json(await evaluations.saveEvaluation(req, z.object({ attemptId: objectId }).parse(req.params).attemptId, saveEvaluationSchema.parse(req.body)));
 
 // ── Curators (Head Admin) ──
-export const listCurators = async (req: Request, res: Response) => res.json(await curators.listCurators(listCuratorsSchema.parse(req.query)));
-export const getCurator = async (req: Request, res: Response) => res.json(await curators.getCurator(id(req)));
+export const listCurators = async (req: Request, res: Response) => res.json(await curators.listCurators(req, listCuratorsSchema.parse(req.query)));
+export const getCurator = async (req: Request, res: Response) => res.json(await curators.getCurator(req, id(req)));
 export const createCurator = async (req: Request, res: Response) => res.status(201).json(await curators.createCurator(req, createCuratorSchema.parse(req.body)));
 export const updateCurator = async (req: Request, res: Response) => res.json(await curators.updateCurator(req, id(req), updateCuratorSchema.parse(req.body)));
 export const removeCurator = async (req: Request, res: Response) => {

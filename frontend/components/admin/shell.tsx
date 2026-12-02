@@ -38,6 +38,8 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   badge?: 'live' | 'pending';
   headOnly?: boolean;
+  /** Visible to Head Admins and Chief Support Curators. */
+  managersOnly?: boolean;
   exact?: boolean;
 }
 
@@ -64,7 +66,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'Management',
     items: [
-      { href: '/admin/curators', label: 'Support Curators', icon: UserCog, headOnly: true },
+      { href: '/admin/curators', label: 'Support Curators', icon: UserCog, managersOnly: true },
       { href: '/admin/logs', label: 'Activity Logs', icon: ScrollText },
     ],
   },
@@ -88,6 +90,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const router = useRouter();
   const qc = useQueryClient();
   const isHead = me?.user.role === 'HEAD_ADMIN';
+  const isManager = isHead || me?.user.role === 'CHIEF_SUPPORT_CURATOR';
 
   const logout = async () => {
     await adminApi.logout().catch(() => undefined);
@@ -108,7 +111,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-6 pt-2">
         {NAV.map((group) => {
-          const items = group.items.filter((i) => !i.headOnly || isHead);
+          const items = group.items.filter((i) => (!i.headOnly || isHead) && (!i.managersOnly || isManager));
           if (!items.length) return null;
           return (
             <div key={group.section}>

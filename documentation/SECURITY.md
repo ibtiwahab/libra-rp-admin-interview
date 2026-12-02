@@ -18,7 +18,7 @@ This document describes the controls implemented, what browser-based monitoring 
 ## 2. Authorisation
 
 * `requireStaff` / `requireHeadAdmin` / `requireCandidate` run on the server for every route; the frontend guard is cosmetic.
-* Curator management routes are mounted under `requireHeadAdmin` **and** every curator query is pinned to `role: 'SUPPORT_CURATOR'`, so a Head Admin account can never be targeted. No endpoint accepts a `role` field (strict schemas reject it), so privilege escalation through the API is impossible.
+* Curator management routes are mounted under `requireCuratorManager` (Head Admin or Chief Support Curator) **and** every curator query is pinned to the roles the caller may manage: Head Admins reach `SUPPORT_CURATOR` and `CHIEF_SUPPORT_CURATOR`, Chiefs reach `SUPPORT_CURATOR` only. A Head Admin account can never be targeted, and a Chief cannot touch other Chiefs or their own account. Only account creation accepts a `role`, limited to curator roles the caller may manage; updates have no `role` field (strict schemas reject it), so privilege escalation through the API is impossible.
 * Overturning a security disqualification requires a Head Admin and a written justification.
 
 ## 3. Request hardening
