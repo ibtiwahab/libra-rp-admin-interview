@@ -104,7 +104,7 @@ The compose stack runs MongoDB 7 as a single-node replica set (auto-initiated), 
 * **Account** — profile, password change, **TOTP two-step verification**.
 
 ### Curator management
-* **Support Curator management** (Head Admin and Chief Support Curator) — Head Admins create Support Curators and Chief Support Curators; Chief Support Curators create and manage Support Curators only. Create (generated or chosen password), disable, reactivate, reset password, remove (soft: access revoked instantly, evaluations and audit history preserved). Enforced by backend middleware; Support Curators cannot see or call it, and no API can change an existing account's role.
+* **Support Curator management** (Head Admin and Chief Support Curator) — Head Admins create Support Curators and Chief Support Curators and can promote a Support Curator to Chief (or change a Chief back); Chief Support Curators add, remove and manage Support Curators only. Create (generated or chosen password), disable, reactivate, reset password, remove (soft: access revoked instantly, evaluations and audit history preserved). Enforced by backend middleware; Support Curators cannot see or call it, and no API can make anyone a Head Admin.
 
 ---
 

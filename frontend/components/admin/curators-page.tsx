@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Eye, KeyRound, Lock, MoreHorizontal, PauseCircle, PlayCircle, ShieldCheck, UserCog, UserMinus, UserPlus } from 'lucide-react';
+import { ArrowDownCircle, ArrowLeft, ArrowUpCircle, Eye, KeyRound, Lock, MoreHorizontal, PauseCircle, PlayCircle, ShieldCheck, UserCog, UserMinus, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -55,6 +55,9 @@ const createSchema = z
   });
 type CreateForm = z.infer<typeof createSchema>;
 
+/** The role a Head Admin's promote/demote action moves this curator to. */
+const nextRole = (c: Curator) => (c.role === 'CHIEF_SUPPORT_CURATOR' ? 'SUPPORT_CURATOR' : 'CHIEF_SUPPORT_CURATOR');
+
 export function CuratorsPage() {
   const isHead = useIsHeadAdmin();
   const canManage = useCanManageCurators();
@@ -66,7 +69,7 @@ export function CuratorsPage() {
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
   const [creds, setCreds] = useState<{ c: Credentials; name: string } | null>(null);
-  const [confirm, setConfirm] = useState<{ kind: 'remove' | 'reset'; c: Curator } | null>(null);
+  const [confirm, setConfirm] = useState<{ kind: 'remove' | 'reset' | 'role'; c: Curator } | null>(null);
   const debounced = useDebounced(search);
   useEffect(() => setPage(1), [debounced, includeRemoved]);
 
@@ -101,16 +104,18 @@ export function CuratorsPage() {
     onError: (e) => toast.error(errorMessage(e)),
   });
   const action = useMutation({
-    mutationFn: async ({ kind, c }: { kind: 'disable' | 'enable' | 'remove' | 'reset'; c: Curator }) => {
+    mutationFn: async ({ kind, c }: { kind: 'disable' | 'enable' | 'remove' | 'reset' | 'role'; c: Curator }) => {
       if (kind === 'remove') return adminApi.removeCurator(c.id);
       if (kind === 'reset') return adminApi.resetCuratorPassword(c.id);
+      if (kind === 'role') return adminApi.updateCurator(c.id, { role: nextRole(c) });
       return adminApi.updateCurator(c.id, { status: kind === 'disable' ? 'DISABLED' : 'ACTIVE' });
     },
     onSuccess: (r, { kind, c }) => {
       refresh();
       setConfirm(null);
       if (kind === 'reset') setCreds({ c: (r as { credentials: Credentials }).credentials, name: c.fullName });
-      else toast.success({ disable: 'Access disabled — sessions revoked', enable: 'Access restored', remove: 'Support Curator removed — history preserved' }[kind]);
+      else if (kind === 'role') toast.success(`@${c.username} is now a ${humanize(nextRole(c))}`);
+      else toast.success({ disable: 'Access disabled — sessions revoked', enable: 'Access restored', remove: `${humanize(c.role)} removed — history preserved` }[kind]);
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -208,6 +213,11 @@ export function CuratorsPage() {
                               <DropdownItem icon={<KeyRound />} onSelect={() => setConfirm({ kind: 'reset', c })}>
                                 Reset password
                               </DropdownItem>
+                              {isHead && (
+                                <DropdownItem icon={c.role === 'CHIEF_SUPPORT_CURATOR' ? <ArrowDownCircle /> : <ArrowUpCircle />} onSelect={() => setConfirm({ kind: 'role', c })}>
+                                  {c.role === 'CHIEF_SUPPORT_CURATOR' ? 'Change to Support Curator' : 'Make Chief Support Curator'}
+                                </DropdownItem>
+                              )}
                               <DropdownSeparator />
                               <DropdownItem icon={<UserMinus />} danger onSelect={() => setConfirm({ kind: 'remove', c })}>
                                 Remove {humanize(c.role)}
@@ -325,6 +335,20 @@ export function CuratorsPage() {
         confirmLabel="Generate password"
         loading={action.isPending}
         onConfirm={() => confirm && action.mutate({ kind: 'reset', c: confirm.c })}
+      />
+      <ConfirmDialog
+        open={confirm?.kind === 'role'}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        tone="gold"
+        title={confirm?.c.role === 'CHIEF_SUPPORT_CURATOR' ? 'Change to Support Curator' : 'Make Chief Support Curator'}
+        description={
+          confirm?.c.role === 'CHIEF_SUPPORT_CURATOR'
+            ? `@${confirm?.c.username} will no longer be able to add or remove Support Curators. They are signed out and keep the rest of their access.`
+            : `@${confirm?.c.username} will be able to add, remove and manage Support Curator accounts. They are signed out and must sign in again.`
+        }
+        confirmLabel="Change role"
+        loading={action.isPending}
+        onConfirm={() => confirm && action.mutate({ kind: 'role', c: confirm.c })}
       />
       <CredentialsDialog credentials={creds?.c ?? null} subject={creds?.name} title="Curator credentials" onClose={() => setCreds(null)} />
     </>

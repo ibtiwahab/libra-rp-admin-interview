@@ -104,7 +104,7 @@ Head Admins manage Support Curators and Chief Support Curators; Chief Support Cu
 | Method | Path | Description |
 |---|---|---|
 | GET/POST | `/curators` | List (`?search&includeRemoved`) / create (generated or chosen password; optional `role`: `SUPPORT_CURATOR` default, or `CHIEF_SUPPORT_CURATOR` for Head Admins only) |
-| GET/PATCH/DELETE | `/curators/:id` | Profile with recent actions & evaluations / update (`status`, details — never `role`) / remove (soft) |
+| GET/PATCH/DELETE | `/curators/:id` | Profile with recent actions & evaluations / update (`status`, details, and `role` between `SUPPORT_CURATOR` / `CHIEF_SUPPORT_CURATOR` — Head Admin only; signs the account out) / remove (soft) |
 | POST | `/curators/:id/reset-password` | Generate a new temporary password |
 
 ## Health

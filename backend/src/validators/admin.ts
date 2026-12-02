@@ -28,13 +28,17 @@ export const createCuratorSchema = z
   })
   .strict();
 
-/** Note: there is intentionally no `role` field — curators can never be promoted through this API. */
+/**
+ * `role` only moves an account between the two curator roles (Head Admin only, checked in curatorService);
+ * no account can ever be made a Head Admin through this API.
+ */
 export const updateCuratorSchema = z
   .object({
     fullName: text(80, 2).optional(),
     discordUsername: text(64).optional().transform((v) => (v === undefined ? undefined : v || null)),
     email,
     status: z.enum(['ACTIVE', 'DISABLED']).optional(),
+    role: z.enum(CURATOR_ROLES).optional(),
   })
   .strict();
 

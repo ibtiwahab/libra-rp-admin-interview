@@ -120,16 +120,25 @@ export async function updateCurator(req: Request, id: string, input: UpdateInput
   const u = await User.findOne({ _id: id, ...scope(req) });
   if (!u) throw notFound('Support Curator not found');
   if (u.status === 'REMOVED') throw badRequest('Removed curators cannot be modified', 'CURATOR_REMOVED');
+  // Only roles the caller may manage can be assigned, so a Chief can never promote anyone to Chief.
+  if (input.role && !MANAGEABLE_CURATOR_ROLES[req.admin!.user.role as AdminRole].includes(input.role)) {
+    throw forbidden('You cannot assign that role', 'ROLE_FORBIDDEN');
+  }
 
   const set: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(input)) if (v !== undefined) set[k] = v;
   await User.updateOne({ _id: u._id, ...scope(req) }, { $set: set });
 
+  if (input.role && input.role !== u.role) {
+    // Sessions carry the role they were issued with; sign the account out so it picks up the new one.
+    await revokeAllSessions('ADMIN', u._id, 'ROLE_CHANGED');
+    await audit(req, { action: 'CURATOR_ROLE_CHANGED', targetType: 'User', targetId: u._id, targetLabel: `${u.fullName} (@${u.username})`, details: { from: u.role, to: input.role } });
+  }
   if (input.status && input.status !== u.status) {
     if (input.status === 'DISABLED') await revokeAllSessions('ADMIN', u._id, 'ACCOUNT_DISABLED');
     await audit(req, { action: input.status === 'DISABLED' ? 'CURATOR_DISABLED' : 'CURATOR_REACTIVATED', targetType: 'User', targetId: u._id, targetLabel: `${u.fullName} (@${u.username})` });
   }
-  const other = Object.keys(input).filter((k) => k !== 'status');
+  const other = Object.keys(input).filter((k) => k !== 'status' && k !== 'role');
   if (other.length) await audit(req, { action: 'CURATOR_UPDATED', targetType: 'User', targetId: u._id, targetLabel: `${u.fullName} (@${u.username})`, details: { fields: other } });
   return getCurator(req, id);
 }

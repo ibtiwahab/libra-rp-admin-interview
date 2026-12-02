@@ -91,6 +91,39 @@ describe('roles and permissions', () => {
     expect((await chief.get('/api/candidates')).status).toBe(200);
   });
 
+  it('Head Admin can promote a Support Curator to Chief and back; Chiefs cannot', async () => {
+    const head = await headAdmin();
+    const { curator, id, password } = await withCurator(head);
+    const { curator: chief } = await withCurator(head, 'chief', 'CHIEF_SUPPORT_CURATOR');
+
+    // a Chief cannot promote anyone
+    expect((await chief.patch(`/api/curators/${id}`, { role: 'CHIEF_SUPPORT_CURATOR' })).status).toBe(403);
+    expect((await User.findById(id).lean())!.role).toBe('SUPPORT_CURATOR');
+    // HEAD_ADMIN is never assignable
+    expect((await head.patch(`/api/curators/${id}`, { role: 'HEAD_ADMIN' })).status).toBe(400);
+
+    // promotion signs the account out; after signing in again it can manage curators
+    const promoted = await head.patch(`/api/curators/${id}`, { role: 'CHIEF_SUPPORT_CURATOR' });
+    expect(promoted.status).toBe(200);
+    expect(promoted.body.role).toBe('CHIEF_SUPPORT_CURATOR');
+    expect((await curator.get('/api/candidates')).status).toBe(401);
+    const again = await adminClient('alex', password);
+    expect((await again.get('/api/curators')).status).toBe(200);
+    expect(await AuditLog.countDocuments({ action: 'CURATOR_ROLE_CHANGED' })).toBe(1);
+
+    // and the Head Admin can demote it back
+    expect((await head.patch(`/api/curators/${id}`, { role: 'SUPPORT_CURATOR' })).status).toBe(200);
+    expect((await User.findById(id).lean())!.role).toBe('SUPPORT_CURATOR');
+  });
+
+  it('Chief Support Curators can add and remove Support Curators', async () => {
+    const head = await headAdmin();
+    const { curator: chief } = await withCurator(head, 'chief', 'CHIEF_SUPPORT_CURATOR');
+    const { id } = await withCurator(chief, 'sam');
+    expect((await chief.delete(`/api/curators/${id}`)).status).toBe(204);
+    expect((await User.findById(id).lean())!.status).toBe('REMOVED');
+  });
+
   it('both administrative roles can manage questions, interviews and candidates', async () => {
     const head = await headAdmin();
     const { curator } = await withCurator(head);
